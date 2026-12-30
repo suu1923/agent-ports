@@ -1,6 +1,7 @@
 (function initRunningServicesPanel() {
-  const POLL_INTERVAL_MILLISECONDS = 3000;
-  const CLOCK_TICK_INTERVAL_MILLISECONDS = 1000;
+  const POLL_INTERVAL_MILLISECONDS = 15000;
+  const FOCUS_REFRESH_THROTTLE_MILLISECONDS = 5000;
+  const CLOCK_TICK_INTERVAL_MILLISECONDS = 30000;
   const TOAST_DURATION_MILLISECONDS = 2000;
   const STOP_CONFIRM_WINDOW_MILLISECONDS = 3500;
   const STORAGE_KEY_TAB = 'agyServices.activeTab';
@@ -216,7 +217,9 @@
     lastError: '',
     lastSyncedAt: 0,
     isFetching: false,
+    isManualRefreshing: false,
     lastPublishedTabTitle: '',
+    lastRenderedListSignature: '',
     toastTimeoutId: 0,
     expandedLogServiceIds: new Set(),
     logCacheByServiceId: new Map(),
@@ -525,7 +528,7 @@
     const refreshButton = document.getElementById('refresh-button');
     if (refreshButton) {
       refreshButton.title = dictionary.refresh;
-      refreshButton.classList.toggle('is-spinning', panelState.isFetching);
+      refreshButton.classList.toggle('is-spinning', panelState.isManualRefreshing);
     }
 
     const searchInput = document.getElementById('search-input');
@@ -875,7 +878,45 @@
     `;
   }
 
-  function renderServiceList() {
+  function computeServiceListSignature(visibleServices, currentConversationId) {
+    const expandedLogsKey = Array.from(panelState.expandedLogServiceIds)
+      .sort()
+      .map((serviceId) => {
+        const cachedLog = panelState.logCacheByServiceId.get(serviceId);
+        return `${serviceId}:${cachedLog ? `${cachedLog.loading ? '1' : '0'}:${cachedLog.content?.length || 0}:${cachedLog.error || ''}` : ''}`;
+      })
+      .join(',');
+    const servicesKey = visibleServices.map((serviceRecord) => {
+      const portsKey = (serviceRecord.ports || [])
+        .map((portItem) => `${portItem.port}:${portItem.verifiedLive ? 1 : 0}:${portItem.address}`)
+        .join(',');
+      return [
+        serviceRecord.serviceId,
+        serviceRecord.rootPid,
+        serviceRecord.title,
+        serviceRecord.conversationId,
+        serviceRecord.conversationTitle,
+        serviceRecord.projectId,
+        serviceRecord.projectName,
+        portsKey,
+      ].join('|');
+    }).join(';;');
+
+    return [
+      panelState.language,
+      panelState.activeTab,
+      panelState.groupByProject ? '1' : '0',
+      panelState.selectedProjectId,
+      panelState.searchQuery.trim(),
+      panelState.confirmStopPid,
+      Array.from(panelState.stoppingPids).sort().join(','),
+      currentConversationId,
+      expandedLogsKey,
+      servicesKey,
+    ].join('##');
+  }
+
+  function renderServiceList(forceRender = false) {
     const container = document.getElementById('service-list-container');
     if (!container) {
       return;
@@ -884,6 +925,7 @@
     const dictionary = translate();
 
     if (panelState.lastError && !panelState.snapshot) {
+      panelState.lastRenderedListSignature = '';
       container.innerHTML = `
         <div class="error-state" role="alert">
           <p class="error-state-title">${escapeHtml(dictionary.errorTitle)}</p>
@@ -895,6 +937,7 @@
     }
 
     if (!panelState.snapshot) {
+      panelState.lastRenderedListSignature = '';
       container.innerHTML = `<div class="empty-state">${escapeHtml(dictionary.scanning)}</div>`;
       return;
     }
@@ -903,14 +946,19 @@
     renderProjectFilters(tabServices);
 
     const visibleServices = filterServices(tabServices);
+    const currentConversationId = getCurrentConversationId();
+    const nextSignature = computeServiceListSignature(visibleServices, currentConversationId);
+    if (!forceRender && nextSignature === panelState.lastRenderedListSignature) {
+      return;
+    }
+    panelState.lastRenderedListSignature = nextSignature;
+
     const hasFilterActive = panelState.selectedProjectId !== 'all' || panelState.searchQuery.trim().length > 0;
 
     if (visibleServices.length === 0) {
       container.innerHTML = renderEmptyStateHtml(hasFilterActive);
       return;
     }
-
-    const currentConversationId = getCurrentConversationId();
 
     if (!panelState.groupByProject || panelState.selectedProjectId !== 'all') {
       container.innerHTML = `
@@ -968,7 +1016,10 @@
       return;
     }
     panelState.isFetching = true;
-    applyStaticChromeLabels();
+    if (forceRefresh) {
+      panelState.isManualRefreshing = true;
+      applyStaticChromeLabels();
+    }
 
     try {
       const fetchFunction = getSidecarFetch();
@@ -989,6 +1040,7 @@
       panelState.lastError = exception instanceof Error ? exception.message : String(exception);
     } finally {
       panelState.isFetching = false;
+      panelState.isManualRefreshing = false;
       renderAll();
     }
   }
@@ -1158,17 +1210,18 @@
       });
     }
 
-    document.addEventListener('visibilitychange', () => {
-      if (!isPaneHidden()) {
-        fetchServicesSnapshot(false);
+    function refreshOnWake() {
+      if (isPaneHidden()) {
+        return;
       }
-    });
+      if (Date.now() - panelState.lastSyncedAt < FOCUS_REFRESH_THROTTLE_MILLISECONDS) {
+        return;
+      }
+      fetchServicesSnapshot(false);
+    }
 
-    window.addEventListener('focus', () => {
-      if (!isPaneHidden()) {
-        fetchServicesSnapshot(false);
-      }
-    });
+    document.addEventListener('visibilitychange', refreshOnWake);
+    window.addEventListener('focus', refreshOnWake);
   }
 
   function showBootFailure(errorDetail) {

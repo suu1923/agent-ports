@@ -1,5 +1,5 @@
 import { scanRunningBackgroundTasks } from './background-tasks.mjs';
-import { hasLanguageServerEnvironment, listTopLevelConversations } from './conversation-client.mjs';
+import { getConversationById, hasLanguageServerEnvironment } from './conversation-client.mjs';
 import { inspectAiClientChildProcesses } from './process-ports.mjs';
 import {
   loadProjectDirectory,
@@ -7,7 +7,7 @@ import {
   resolveProjectMetadata,
 } from './project-resolver.mjs';
 
-const SNAPSHOT_CACHE_TTL_MILLISECONDS = 1200;
+const SNAPSHOT_CACHE_TTL_MILLISECONDS = 5000;
 const MINIMUM_MATCH_SCORE = 20;
 const PORT_FALLBACK_PATTERNS = [
   /--(?:server\.)?port(?:=|\s+)(\d{2,5})\b/gi,
@@ -264,34 +264,13 @@ async function buildLiveServicesSnapshot(forceRefresh) {
   const currentTimeMilliseconds = Date.now();
   const projectDirectory = loadProjectDirectory(forceRefresh);
 
-  const conversationsPromise = hasLanguageServerEnvironment()
-    ? listTopLevelConversations().catch((exception) => {
-      console.warn('[running-tasks] ListConversations unavailable, using local DB metadata:', exception.message);
-      return [];
-    })
-    : Promise.resolve([]);
-
-  const [rawConversations, backgroundScanResult, allClientProcesses] = await Promise.all([
-    conversationsPromise,
+  const [backgroundScanResult, allClientProcesses] = await Promise.all([
     scanRunningBackgroundTasks(),
     inspectAiClientChildProcesses().catch((exception) => {
       console.warn('[running-tasks] Live process/port scan failed:', exception.message);
       return [];
     }),
   ]);
-
-  const conversationsById = new Map();
-  for (const conversation of rawConversations) {
-    if (!conversation?.id) {
-      continue;
-    }
-    conversationsById.set(conversation.id, {
-      id: conversation.id,
-      title: normalizeConversationTitle(conversation),
-      projectId: typeof conversation?.metadata?.projectId === 'string' ? conversation.metadata.projectId : '',
-      runState: typeof conversation?.state?.runState === 'string' ? conversation.state.runState : 'RUN_STATE_IDLE',
-    });
-  }
 
   const antigravityProcesses = allClientProcesses.filter((processRecord) => processRecord.clientId === 'antigravity');
   const otherClientProcesses = allClientProcesses.filter((processRecord) => processRecord.clientId !== 'antigravity');
@@ -301,6 +280,43 @@ async function buildLiveServicesSnapshot(forceRefresh) {
     backgroundTasks,
     antigravityProcesses
   );
+
+  // Only query Language Server for conversations missing from the local summaries SQLite cache
+  // so steady-state polling performs zero ConversationService RPCs.
+  const missingConversationIds = new Set();
+  for (let taskIndex = 0; taskIndex < backgroundTasks.length; taskIndex += 1) {
+    const backgroundTask = backgroundTasks[taskIndex];
+    const matchedProcess = matchedProcessByTaskIndex.get(taskIndex) || null;
+    const hasLiveListeningPort = Boolean(matchedProcess && matchedProcess.listeningPorts.length > 0);
+    if (!backgroundTask.isDaemon && !hasLiveListeningPort) {
+      continue;
+    }
+    const cachedSummary = backgroundScanResult.summariesFallback.get(backgroundTask.conversationId);
+    if (!cachedSummary || !cachedSummary.title) {
+      missingConversationIds.add(backgroundTask.conversationId);
+    }
+  }
+
+  const conversationsById = new Map();
+  if (missingConversationIds.size > 0 && hasLanguageServerEnvironment()) {
+    await Promise.all(
+      Array.from(missingConversationIds).map(async (conversationId) => {
+        try {
+          const conversation = await getConversationById(conversationId);
+          if (!conversation?.id) {
+            return;
+          }
+          conversationsById.set(conversation.id, {
+            id: conversation.id,
+            title: normalizeConversationTitle(conversation),
+            projectId: typeof conversation?.metadata?.projectId === 'string' ? conversation.metadata.projectId : '',
+          });
+        } catch (exception) {
+          console.warn('[running-tasks] GetConversation fallback failed:', conversationId, exception.message);
+        }
+      })
+    );
+  }
 
   const serviceRecords = [];
 

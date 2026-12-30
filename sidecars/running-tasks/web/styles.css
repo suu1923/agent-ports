@@ -231,7 +231,7 @@ body {
 
 .status-dot.is-live {
   background: var(--status-live);
-  animation: pulse-ring 2s ease-out infinite;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-live) 22%, transparent);
 }
 
 .status-dot.is-error {
@@ -791,18 +791,6 @@ body {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   pointer-events: none;
   z-index: 30;
-}
-
-@keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 6px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
 }
 
 @keyframes spin-rotate {

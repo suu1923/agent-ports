@@ -157,6 +157,13 @@ export async function listChildConversations(parentConversationId) {
   return Array.isArray(responsePayload?.conversations) ? responsePayload.conversations : [];
 }
 
+export async function getConversationById(conversationId) {
+  if (!conversationId) {
+    return null;
+  }
+  return callConversationService('GetConversation', { conversationId });
+}
+
 export function hasLanguageServerEnvironment() {
   return Boolean(
     (process.env.ANTIGRAVITY_LS_ADDRESS || '').trim()

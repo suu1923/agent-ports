@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 const COMMAND_TIMEOUT_MILLISECONDS = 4500;
+const cachedCwdByPid = new Map();
 
 const CLIENT_HOST_DEFINITIONS = [
   {
@@ -327,6 +328,27 @@ async function listListeningTcpPortsByPid() {
 async function listWorkingDirectoriesByPid(targetPids) {
   const cwdByPid = new Map();
   if (!targetPids || targetPids.length === 0) {
+    cachedCwdByPid.clear();
+    return cwdByPid;
+  }
+
+  const activePidSet = new Set(targetPids);
+  for (const cachedPid of cachedCwdByPid.keys()) {
+    if (!activePidSet.has(cachedPid)) {
+      cachedCwdByPid.delete(cachedPid);
+    }
+  }
+
+  const uncachedPids = [];
+  for (const targetPid of targetPids) {
+    if (cachedCwdByPid.has(targetPid)) {
+      cwdByPid.set(targetPid, cachedCwdByPid.get(targetPid));
+    } else {
+      uncachedPids.push(targetPid);
+    }
+  }
+
+  if (uncachedPids.length === 0) {
     return cwdByPid;
   }
 
@@ -334,7 +356,7 @@ async function listWorkingDirectoriesByPid(targetPids) {
   try {
     const result = await execFileAsync(
       'lsof',
-      ['-a', '-d', 'cwd', '-Fn', '-p', targetPids.join(',')],
+      ['-a', '-d', 'cwd', '-Fn', '-p', uncachedPids.join(',')],
       { timeout: COMMAND_TIMEOUT_MILLISECONDS, maxBuffer: 2 * 1024 * 1024 }
     );
     stdout = result.stdout || '';
@@ -353,6 +375,7 @@ async function listWorkingDirectoriesByPid(targetPids) {
       const directoryPath = rawLine.slice(1).trim();
       if (directoryPath && !cwdByPid.has(currentPid)) {
         cwdByPid.set(currentPid, directoryPath);
+        cachedCwdByPid.set(currentPid, directoryPath);
       }
     }
   }
