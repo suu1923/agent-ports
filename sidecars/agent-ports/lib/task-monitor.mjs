@@ -267,7 +267,7 @@ async function buildLiveServicesSnapshot(forceRefresh) {
   const [backgroundScanResult, allClientProcesses] = await Promise.all([
     scanRunningBackgroundTasks(),
     inspectAiClientChildProcesses().catch((exception) => {
-      console.warn('[running-tasks] Live process/port scan failed:', exception.message);
+      console.warn('[agent-ports] Live process/port scan failed:', exception.message);
       return [];
     }),
   ]);
@@ -312,7 +312,7 @@ async function buildLiveServicesSnapshot(forceRefresh) {
             projectId: typeof conversation?.metadata?.projectId === 'string' ? conversation.metadata.projectId : '',
           });
         } catch (exception) {
-          console.warn('[running-tasks] GetConversation fallback failed:', conversationId, exception.message);
+          console.warn('[agent-ports] GetConversation fallback failed:', conversationId, exception.message);
         }
       })
     );

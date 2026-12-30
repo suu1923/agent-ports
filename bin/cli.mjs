@@ -3,10 +3,10 @@ import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBackgroundTaskLogTail } from '../sidecars/running-tasks/lib/background-tasks.mjs';
-import { stopAiServiceProcess } from '../sidecars/running-tasks/lib/process-ports.mjs';
-import { getServicesSnapshot } from '../sidecars/running-tasks/lib/task-monitor.mjs';
-import { startStandaloneServer } from '../sidecars/running-tasks/main.mjs';
+import { readBackgroundTaskLogTail } from '../sidecars/agent-ports/lib/background-tasks.mjs';
+import { stopAiServiceProcess } from '../sidecars/agent-ports/lib/process-ports.mjs';
+import { getServicesSnapshot } from '../sidecars/agent-ports/lib/task-monitor.mjs';
+import { startStandaloneServer } from '../sidecars/agent-ports/main.mjs';
 
 const CURRENT_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_JSON_PATH = join(CURRENT_DIRECTORY, '..', 'package.json');
@@ -93,16 +93,16 @@ function parseCliArguments(rawArguments) {
 
 function printHelpMessage() {
   const version = readPackageVersion();
-  console.log(`running-task v${version} — Live monitor for persistent services & open ports started by AI coding clients
+  console.log(`agent-ports v${version} — Live monitor for open TCP ports & persistent services started by AI coding agents
 
 Usage:
-  running-task [ls] [options]          List running AI services & open TCP ports
-  running-task serve [--port N] [--open]
+  agent-ports [ls] [options]           List running AI services & open TCP ports
+  agent-ports serve [--port N] [--open]
                                        Start the local Web Dashboard (default port 4791)
-  running-task stop <pid|port>         Safely send SIGTERM to a verified AI-owned service
-  running-task log <conversationId> <stepIndex>
+  agent-ports stop <pid|port>          Safely send SIGTERM to a verified AI-owned service
+  agent-ports log <conversationId> <stepIndex>
                                        Print the tail of an Antigravity service log
-  running-task mcp                     Start the stdio MCP server (for Codex / Gemini / Claude / Cursor)
+  agent-ports mcp                      Start the stdio MCP server (for Codex / Gemini / Claude / Cursor)
 
 Options:
   --json                               Output machine-readable JSON
@@ -209,7 +209,7 @@ async function runCli() {
   if (options.command === 'serve') {
     const serverInfo = await startStandaloneServer({ port: options.servePort });
     const dashboardUrl = `http://${serverInfo.host}:${serverInfo.port}`;
-    console.log(`Services & Ports dashboard running at ${dashboardUrl}`);
+    console.log(`Agent Ports dashboard running at ${dashboardUrl}`);
     console.log('Press Ctrl+C to stop.');
     if (options.openBrowser) {
       openUrlInBrowser(dashboardUrl);
@@ -220,7 +220,7 @@ async function runCli() {
   if (options.command === 'log') {
     const [conversationId, stepIndex] = options.positionals;
     if (!conversationId || !stepIndex) {
-      console.error('Usage: running-task log <conversationId> <stepIndex>');
+      console.error('Usage: agent-ports log <conversationId> <stepIndex>');
       process.exit(1);
     }
     const logResult = readBackgroundTaskLogTail(conversationId, stepIndex);
@@ -239,7 +239,7 @@ async function runCli() {
   if (options.command === 'stop') {
     const rawTarget = options.positionals[0] || (options.portFilter ? String(options.portFilter) : '');
     if (!rawTarget) {
-      console.error('Usage: running-task stop <pid|port>');
+      console.error('Usage: agent-ports stop <pid|port>');
       process.exit(1);
     }
     const normalizedTarget = rawTarget.replace(/^:/, '');

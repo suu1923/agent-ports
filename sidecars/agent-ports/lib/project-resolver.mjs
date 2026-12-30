@@ -29,7 +29,7 @@ function decodeFolderUri(folderUri) {
   try {
     normalizedPath = decodeURIComponent(normalizedPath);
   } catch (exception) {
-    console.warn('[running-tasks] Failed to decode folder URI, using raw path:', folderUri, exception.message);
+    console.warn('[agent-ports] Failed to decode folder URI, using raw path:', folderUri, exception.message);
   }
   return normalizedPath.replace(/\/+$/, '');
 }
@@ -66,7 +66,7 @@ function readProjectsFromDisk() {
   try {
     directoryEntries = readdirSync(projectsDirectory);
   } catch (exception) {
-    console.warn('[running-tasks] Unable to list projects directory:', projectsDirectory, exception.message);
+    console.warn('[agent-ports] Unable to list projects directory:', projectsDirectory, exception.message);
     return projectLookupMap;
   }
 
@@ -100,7 +100,7 @@ function readProjectsFromDisk() {
         isUnassigned: false,
       });
     } catch (exception) {
-      console.warn('[running-tasks] Skipping unreadable project file:', fileName, exception.message);
+      console.warn('[agent-ports] Skipping unreadable project file:', fileName, exception.message);
     }
   }
 

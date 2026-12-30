@@ -1,18 +1,18 @@
 {
-  "name": "agy-running-tasks",
-  "displayName": "Services & Ports",
-  "version": "1.3.0",
-  "description": "Live monitor for persistent daemon services and open TCP ports started by Antigravity, Codex, Gemini CLI, and Claude Code, showing each port's owning conversation, live logs, and quick stop.",
+  "name": "agent-ports",
+  "displayName": "Agent Ports",
+  "version": "1.0.0",
+  "description": "Track open TCP ports and persistent dev services started by AI coding agents (Antigravity, Codex, Gemini CLI, Claude Code), mapped to their originating conversation, project, PID, and live logs.",
   "author": {
     "name": "suu1923",
     "url": "https://github.com/suu1923"
   },
-  "homepage": "https://github.com/suu1923/runningTask",
-  "repository": "https://github.com/suu1923/runningTask",
+  "homepage": "https://github.com/suu1923/agent-ports",
+  "repository": "https://github.com/suu1923/agent-ports",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Which ports and persistent services are currently running across my AI sessions?",
-    "Show which conversation started each local dev server or MCP port",
-    "Open the Services & Ports side panel"
+    "Which ports and persistent dev servers are currently running across my AI sessions?",
+    "Which AI conversation opened port 3000 or 9889?",
+    "Open the Agent Ports side panel"
   ]
 }

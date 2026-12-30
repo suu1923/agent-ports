@@ -3,10 +3,10 @@
   const FOCUS_REFRESH_THROTTLE_MILLISECONDS = 10000;
   const TOAST_DURATION_MILLISECONDS = 2000;
   const STOP_CONFIRM_WINDOW_MILLISECONDS = 3500;
-  const STORAGE_KEY_TAB = 'agyServices.activeTab';
-  const STORAGE_KEY_GROUPING = 'agyServices.groupByProject';
-  const STORAGE_KEY_LANGUAGE = 'agyServices.language';
-  const STORAGE_KEY_AUTO_REFRESH = 'agyServices.autoRefresh';
+  const STORAGE_KEY_TAB = 'agentPorts.activeTab';
+  const STORAGE_KEY_GROUPING = 'agentPorts.groupByProject';
+  const STORAGE_KEY_LANGUAGE = 'agentPorts.language';
+  const STORAGE_KEY_AUTO_REFRESH = 'agentPorts.autoRefresh';
   const VALID_TABS = ['all', 'ports'];
 
   const MESSAGES = {
@@ -68,7 +68,7 @@
       logLoading: '正在读取日志…',
       logEmpty: '（暂无日志输出）',
       logLoadFailed: '日志读取失败',
-      tabBadgeTitle: (serviceCount) => `服务 (${serviceCount})`,
+      tabBadgeTitle: (serviceCount) => `端口 (${serviceCount})`,
       projectServiceCount: (serviceCount, portCount) => {
         if (portCount > 0) {
           return `${serviceCount} 个服务 · ${portCount} 端口`;
@@ -136,7 +136,7 @@
       logLoading: 'Loading log…',
       logEmpty: '(No log output yet)',
       logLoadFailed: 'Unable to read log',
-      tabBadgeTitle: (serviceCount) => `Services (${serviceCount})`,
+      tabBadgeTitle: (serviceCount) => `Ports (${serviceCount})`,
       projectServiceCount: (serviceCount, portCount) => {
         const serviceText = serviceCount === 1 ? '1 service' : `${serviceCount} services`;
         return portCount > 0 ? `${serviceText} · ${portCount}p` : serviceText;
@@ -149,7 +149,7 @@
       const storedValue = localStorage.getItem(storageKey);
       return storedValue !== null ? storedValue : fallbackValue;
     } catch (exception) {
-      console.warn('[running-tasks] localStorage read failed:', storageKey, exception.message);
+      console.warn('[agent-ports] localStorage read failed:', storageKey, exception.message);
       return fallbackValue;
     }
   }
@@ -158,7 +158,7 @@
     try {
       localStorage.setItem(storageKey, String(value));
     } catch (exception) {
-      console.warn('[running-tasks] localStorage write failed:', storageKey, exception.message);
+      console.warn('[agent-ports] localStorage write failed:', storageKey, exception.message);
     }
   }
 
@@ -309,7 +309,7 @@
         return true;
       }
     } catch (exception) {
-      console.warn('[running-tasks] Clipboard API unavailable, falling back to execCommand:', exception.message);
+      console.warn('[agent-ports] Clipboard API unavailable, falling back to execCommand:', exception.message);
     }
     try {
       const temporaryTextarea = document.createElement('textarea');
@@ -322,7 +322,7 @@
       temporaryTextarea.remove();
       return true;
     } catch (exception) {
-      console.error('[running-tasks] Failed to copy text:', exception.message);
+      console.error('[agent-ports] Failed to copy text:', exception.message);
       return false;
     }
   }

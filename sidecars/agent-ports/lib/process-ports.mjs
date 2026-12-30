@@ -83,8 +83,8 @@ const INTERNAL_HELPER_MARKERS = [
   'chrome-extension://',
   'pid-update-loop',
   'chrome-devtools-mcp',
-  'runningTask/bin/cli.mjs',
-  'runningTask/mcp/server.mjs',
+  'agent-ports/bin/cli.mjs',
+  'agent-ports/mcp/server.mjs',
 ];
 
 function isInternalHelperCommand(commandText) {
@@ -541,7 +541,7 @@ export async function stopAiServiceProcess({ rootPid, port }) {
       terminatedPids.push(pid);
     } catch (exception) {
       if (exception.code !== 'ESRCH') {
-        console.warn('[running-tasks] Failed to send SIGTERM to pid:', pid, exception.message);
+        console.warn('[agent-ports] Failed to send SIGTERM to pid:', pid, exception.message);
       }
     }
   }

@@ -36,7 +36,7 @@ function computeFileStamp(filePath) {
     const fileStats = statSync(filePath);
     return `${Math.trunc(fileStats.mtimeMs)}-${fileStats.size}`;
   } catch (exception) {
-    console.warn('[running-tasks] Could not stat asset file:', filePath, exception.message);
+    console.warn('[agent-ports] Could not stat asset file:', filePath, exception.message);
     return '';
   }
 }
@@ -77,7 +77,7 @@ function renderStandalonePreloadScript(sessionToken) {
         window.open(url, '_blank', 'noopener,noreferrer');
       },
       setTabTitle(title) {
-        document.title = title ? title + ' — Services & Ports' : 'Services & Ports';
+        document.title = title ? title + ' — Agent Ports' : 'Agent Ports';
       }
     }
   };
@@ -89,7 +89,7 @@ async function handleServicesRequest(requestData) {
     const forceRefresh = isTruthyFlag(requestData?.refresh);
     return await getServicesSnapshot({ forceRefresh });
   } catch (exception) {
-    console.error('[running-tasks] Failed to fetch live services snapshot:', exception.message);
+    console.error('[agent-ports] Failed to fetch live services snapshot:', exception.message);
     return {
       error: exception.code || 'FETCH_FAILED',
       message: exception.message || 'Unable to inspect running AI services.',
@@ -112,7 +112,7 @@ async function handleTaskLogRequest(requestData) {
   try {
     return readBackgroundTaskLogTail(requestData?.conversationId, requestData?.stepIndex);
   } catch (exception) {
-    console.warn('[running-tasks] Failed to read background task log:', exception.message);
+    console.warn('[agent-ports] Failed to read background task log:', exception.message);
     return {
       exists: false,
       error: 'LOG_READ_FAILED',
@@ -131,7 +131,7 @@ async function handleStopServiceRequest(requestData) {
     invalidateServicesSnapshotCache();
     return stopResult;
   } catch (exception) {
-    console.warn('[running-tasks] Failed to stop service process:', requestData?.rootPid || requestData?.port, exception.message);
+    console.warn('[agent-ports] Failed to stop service process:', requestData?.rootPid || requestData?.port, exception.message);
     return {
       ok: false,
       error: 'STOP_FAILED',
@@ -329,20 +329,20 @@ async function startAntigravitySidecarServer() {
 
 const isEntrypoint = fileURLToPath(import.meta.url) === process.argv[1];
 
-if (isEntrypoint && !isTruthyFlag(process.env.RUNNING_TASKS_NO_SERVER)) {
+if (isEntrypoint && !isTruthyFlag(process.env.AGENT_PORTS_NO_SERVER)) {
   if (process.env.ANTIGRAVITY_SIDECAR_WEB_PORT) {
     startAntigravitySidecarServer().catch((exception) => {
-      console.error('[running-tasks] Fatal sidecar startup error:', exception);
+      console.error('[agent-ports] Fatal sidecar startup error:', exception);
       process.exit(1);
     });
   } else {
     const requestedPort = Number.parseInt(process.env.PORT || String(DEFAULT_STANDALONE_PORT), 10) || DEFAULT_STANDALONE_PORT;
     startStandaloneServer({ port: requestedPort })
       .then(({ host, port }) => {
-        console.log(`[running-tasks] Standalone dashboard listening on http://${host}:${port}`);
+        console.log(`[agent-ports] Standalone dashboard listening on http://${host}:${port}`);
       })
       .catch((exception) => {
-        console.error('[running-tasks] Fatal standalone server error:', exception);
+        console.error('[agent-ports] Fatal standalone server error:', exception);
         process.exit(1);
       });
   }

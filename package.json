@@ -1,31 +1,35 @@
 {
-  "name": "running-task",
-  "version": "1.3.0",
-  "description": "Zero-dependency local monitor for persistent services and open TCP ports started by AI coding clients (Antigravity, Codex, Gemini CLI, Claude Code), with Antigravity sidecar UI, CLI, standalone web dashboard, Agent Skill, and MCP server.",
+  "name": "agent-ports",
+  "version": "1.0.0",
+  "description": "Zero-dependency local monitor for open TCP ports and persistent dev services started by AI coding agents (Antigravity, Codex, Gemini CLI, Claude Code, Cursor, OpenCode), with Antigravity sidecar UI, CLI, standalone web dashboard, Agent Skill, and MCP server.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "running-task": "./bin/cli.mjs"
+    "agent-ports": "./bin/cli.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
   },
   "keywords": [
+    "agent-ports",
+    "ai-agents",
+    "port-monitor",
+    "dev-server",
+    "eaddrinuse",
     "antigravity",
+    "antigravity-plugin",
     "codex",
     "gemini-cli",
     "claude-code",
-    "mcp",
-    "ports",
-    "dev-server",
-    "sidecar",
-    "ai-agent"
+    "cursor",
+    "mcp-server",
+    "sidecar"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/suu1923/runningTask.git"
+    "url": "https://github.com/suu1923/agent-ports.git"
   },
-  "homepage": "https://github.com/suu1923/runningTask",
+  "homepage": "https://github.com/suu1923/agent-ports",
   "scripts": {
     "start": "node ./bin/cli.mjs",
     "serve": "node ./bin/cli.mjs serve",

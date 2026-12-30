@@ -50,7 +50,7 @@ function ensureConversationsWatcher(conversationsDirectory) {
       }
     });
     conversationsWatcher.on('error', (exception) => {
-      console.warn('[running-tasks] Conversations directory watcher error, falling back to full scan:', exception.message);
+      console.warn('[agent-ports] Conversations directory watcher error, falling back to full scan:', exception.message);
       requiresFullDirectoryRescan = true;
       if (conversationsWatcher) {
         conversationsWatcher.close();
@@ -339,7 +339,7 @@ function scanSingleDatabaseViaNodeSqlite(DatabaseSync, databasePath, conversatio
     return tasks;
   } catch (exception) {
     if (!String(exception.message || '').includes('no such table')) {
-      console.warn('[running-tasks] Failed reading conversation database:', conversationId, exception.message);
+      console.warn('[agent-ports] Failed reading conversation database:', conversationId, exception.message);
     }
     return [];
   } finally {
@@ -437,7 +437,7 @@ async function loadConversationSummariesFallback(DatabaseSync, antigravityDataDi
         summariesMap.set(conversationId, { title, projectId });
       }
     } catch (exception) {
-      console.warn('[running-tasks] Could not read conversation_summaries.db:', exception.message);
+      console.warn('[agent-ports] Could not read conversation_summaries.db:', exception.message);
     } finally {
       databaseConnection.close();
     }
@@ -469,7 +469,7 @@ async function loadConversationSummariesFallback(DatabaseSync, antigravityDataDi
         summariesMap.set(conversationId, { title, projectId });
       }
     } catch (exception) {
-      console.warn('[running-tasks] sqlite3 CLI fallback could not read summaries:', exception.message);
+      console.warn('[agent-ports] sqlite3 CLI fallback could not read summaries:', exception.message);
     }
   }
 
@@ -518,7 +518,7 @@ export async function scanRunningBackgroundTasks() {
     try {
       directoryEntries = readdirSync(conversationsDirectory);
     } catch (exception) {
-      console.warn('[running-tasks] Unable to list conversations directory:', exception.message);
+      console.warn('[agent-ports] Unable to list conversations directory:', exception.message);
       return {
         tasks: [],
         summariesFallback: new Map(),

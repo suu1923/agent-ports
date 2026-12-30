@@ -6,9 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBackgroundTaskLogTail } from '../sidecars/running-tasks/lib/background-tasks.mjs';
-import { stopAiServiceProcess } from '../sidecars/running-tasks/lib/process-ports.mjs';
-import { getServicesSnapshot, invalidateServicesSnapshotCache } from '../sidecars/running-tasks/lib/task-monitor.mjs';
+import { readBackgroundTaskLogTail } from '../sidecars/agent-ports/lib/background-tasks.mjs';
+import { stopAiServiceProcess } from '../sidecars/agent-ports/lib/process-ports.mjs';
+import { getServicesSnapshot, invalidateServicesSnapshotCache } from '../sidecars/agent-ports/lib/task-monitor.mjs';
 
 const CURRENT_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_JSON_PATH = join(CURRENT_DIRECTORY, '..', 'package.json');
@@ -25,7 +25,7 @@ function readServerVersion() {
 
 const TOOL_DEFINITIONS = [
   {
-    name: 'list_running_services',
+    name: 'list_agent_ports',
     description: 'List persistent daemon services and open TCP listening ports started by AI coding clients (Antigravity, Codex, Gemini CLI, Claude Code), including PID, project, and originating conversation.',
     inputSchema: {
       type: 'object',
@@ -102,7 +102,7 @@ function writeJsonRpcError(requestId, code, message) {
 }
 
 async function executeToolCall(toolName, toolArguments) {
-  if (toolName === 'list_running_services') {
+  if (toolName === 'list_agent_ports' || toolName === 'list_running_services') {
     const snapshot = await getServicesSnapshot({ forceRefresh: true });
     let services = snapshot.services;
     const requestedClient = typeof toolArguments?.client === 'string'
@@ -184,7 +184,7 @@ async function handleJsonRpcMessage(message) {
           tools: {},
         },
         serverInfo: {
-          name: 'running-task',
+          name: 'agent-ports',
           version: readServerVersion(),
         },
       });
@@ -252,7 +252,7 @@ process.stdin.on('data', (chunk) => {
     try {
       const parsedMessage = JSON.parse(rawLine);
       handleJsonRpcMessage(parsedMessage).catch((exception) => {
-        console.error('[running-task-mcp] Unhandled handler error:', exception.message);
+        console.error('[agent-ports-mcp] Unhandled handler error:', exception.message);
       });
     } catch (exception) {
       writeJsonRpcError(null, -32700, `Parse error: ${exception.message}`);

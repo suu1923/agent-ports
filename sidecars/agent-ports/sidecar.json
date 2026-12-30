@@ -1,0 +1,18 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "Agent Ports",
+  "description": "Shows all open TCP ports and persistent dev services started by AI coding agents across projects, linked to their originating conversations.",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "Agent Ports",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Agent Ports"
+      }
+    ]
+  }
+}
