@@ -1,12 +1,12 @@
 (function initRunningServicesPanel() {
-  const POLL_INTERVAL_MILLISECONDS = 15000;
-  const FOCUS_REFRESH_THROTTLE_MILLISECONDS = 5000;
-  const CLOCK_TICK_INTERVAL_MILLISECONDS = 30000;
+  const POLL_INTERVAL_MILLISECONDS = 60000;
+  const FOCUS_REFRESH_THROTTLE_MILLISECONDS = 10000;
   const TOAST_DURATION_MILLISECONDS = 2000;
   const STOP_CONFIRM_WINDOW_MILLISECONDS = 3500;
   const STORAGE_KEY_TAB = 'agyServices.activeTab';
   const STORAGE_KEY_GROUPING = 'agyServices.groupByProject';
   const STORAGE_KEY_LANGUAGE = 'agyServices.language';
+  const STORAGE_KEY_AUTO_REFRESH = 'agyServices.autoRefresh';
   const VALID_TABS = ['all', 'ports'];
 
   const MESSAGES = {
@@ -15,6 +15,8 @@
       tabListeningPorts: '已开端口',
       groupByProject: '按项目分组',
       sortByPort: '按端口号排序',
+      autoRefreshOn: '自动刷新（60s）已开启 · 点击切为纯按需刷新',
+      autoRefreshOff: '纯按需刷新（0 后台占用）· 点击开启 60s 自动刷新',
       refresh: '立即刷新',
       searchPlaceholder: '搜索端口号、服务名、来源对话或项目…',
       allProjects: '全部项目',
@@ -79,6 +81,8 @@
       tabListeningPorts: 'Open Ports',
       groupByProject: 'Group by project',
       sortByPort: 'Sort by port',
+      autoRefreshOn: 'Auto-refresh (60s): On · Click for zero-idle manual mode',
+      autoRefreshOff: 'On-demand mode (0% idle CPU) · Click to enable 60s auto-refresh',
       refresh: 'Refresh now',
       searchPlaceholder: 'Search port, service, origin chat, or project…',
       allProjects: 'All projects',
@@ -211,6 +215,8 @@
     language: detectInitialLanguage(),
     activeTab: VALID_TABS.includes(savedTab) ? savedTab : 'all',
     groupByProject: readStorage(STORAGE_KEY_GROUPING, 'true') !== 'false',
+    // Default to on-demand refresh (0% idle CPU); refreshes on open, focus, stop, or manual click.
+    autoRefreshEnabled: readStorage(STORAGE_KEY_AUTO_REFRESH, 'false') === 'true',
     selectedProjectId: 'all',
     searchQuery: '',
     snapshot: null,
@@ -220,6 +226,7 @@
     isManualRefreshing: false,
     lastPublishedTabTitle: '',
     lastRenderedListSignature: '',
+    pollIntervalId: 0,
     toastTimeoutId: 0,
     expandedLogServiceIds: new Set(),
     logCacheByServiceId: new Map(),
@@ -516,6 +523,14 @@
         String(languageButton.dataset.language === panelState.language)
       );
     });
+
+    const autoRefreshButton = document.getElementById('auto-refresh-button');
+    if (autoRefreshButton) {
+      autoRefreshButton.setAttribute('aria-pressed', String(panelState.autoRefreshEnabled));
+      autoRefreshButton.title = panelState.autoRefreshEnabled
+        ? dictionary.autoRefreshOn
+        : dictionary.autoRefreshOff;
+    }
 
     const groupToggleButton = document.getElementById('group-toggle-button');
     if (groupToggleButton) {
@@ -1156,6 +1171,14 @@
         return;
       }
 
+      if (event.target.closest('#auto-refresh-button')) {
+        panelState.autoRefreshEnabled = !panelState.autoRefreshEnabled;
+        writeStorage(STORAGE_KEY_AUTO_REFRESH, panelState.autoRefreshEnabled);
+        syncAutoRefreshTimer();
+        applyStaticChromeLabels();
+        return;
+      }
+
       if (event.target.closest('#group-toggle-button')) {
         panelState.groupByProject = !panelState.groupByProject;
         writeStorage(STORAGE_KEY_GROUPING, panelState.groupByProject);
@@ -1245,33 +1268,38 @@
     showBootFailure(event.reason);
   });
 
+  let themeSyncFrameId = 0;
+  function scheduleThemeSync() {
+    if (themeSyncFrameId) {
+      return;
+    }
+    themeSyncFrameId = requestAnimationFrame(() => {
+      themeSyncFrameId = 0;
+      syncThemeMode();
+    });
+  }
+
+  function syncAutoRefreshTimer() {
+    if (panelState.pollIntervalId) {
+      clearInterval(panelState.pollIntervalId);
+      panelState.pollIntervalId = 0;
+    }
+    if (panelState.autoRefreshEnabled) {
+      panelState.pollIntervalId = setInterval(() => {
+        if (!isPaneHidden()) {
+          fetchServicesSnapshot(false);
+        }
+      }, POLL_INTERVAL_MILLISECONDS);
+    }
+  }
+
   syncThemeMode();
   new MutationObserver(() => {
-    syncThemeMode();
+    scheduleThemeSync();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 
   bindEventHandlers();
   renderAll();
   fetchServicesSnapshot(true);
-
-  setInterval(() => {
-    if (!isPaneHidden()) {
-      fetchServicesSnapshot(false);
-    }
-  }, POLL_INTERVAL_MILLISECONDS);
-
-  setInterval(() => {
-    if (!isPaneHidden() && panelState.snapshot) {
-      renderStatusStrip();
-      const dictionary = translate();
-      document.querySelectorAll('[data-started-at]').forEach((durationElement) => {
-        const startedMilliseconds = Number(durationElement.dataset.startedAt || 0);
-        if (startedMilliseconds > 0) {
-          durationElement.textContent = dictionary.activeDuration(
-            formatDuration(Date.now() - startedMilliseconds)
-          );
-        }
-      });
-    }
-  }, CLOCK_TICK_INTERVAL_MILLISECONDS);
+  syncAutoRefreshTimer();
 })();

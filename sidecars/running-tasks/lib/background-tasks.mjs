@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -17,10 +17,54 @@ const STEP_INDEX_PATTERN = /^\d{1,9}$/;
 const FILE_URI_PREFIX = 'file://';
 
 const databaseScanCache = new Map();
+const dirtyConversationIds = new Set();
 let cachedSqliteModulePromise = null;
 let cachedSqliteCliAvailable = null;
 let cachedSummariesLookup = null;
 let cachedSummariesStamp = '';
+let conversationsWatcher = null;
+let watchedConversationsDirectory = '';
+let hasCompletedFullInitialScan = false;
+let requiresFullDirectoryRescan = true;
+
+function ensureConversationsWatcher(conversationsDirectory) {
+  if (conversationsWatcher && watchedConversationsDirectory === conversationsDirectory) {
+    return true;
+  }
+  if (conversationsWatcher) {
+    conversationsWatcher.close();
+    conversationsWatcher = null;
+  }
+  try {
+    conversationsWatcher = watch(conversationsDirectory, { persistent: false }, (_eventType, fileName) => {
+      if (!fileName) {
+        requiresFullDirectoryRescan = true;
+        return;
+      }
+      const normalizedFileName = String(fileName);
+      const baseConversationId = normalizedFileName.replace(/\.db(?:-wal|-shm)?$/, '');
+      if (CONVERSATION_UUID_PATTERN.test(baseConversationId)) {
+        dirtyConversationIds.add(baseConversationId);
+      } else {
+        requiresFullDirectoryRescan = true;
+      }
+    });
+    conversationsWatcher.on('error', (exception) => {
+      console.warn('[running-tasks] Conversations directory watcher error, falling back to full scan:', exception.message);
+      requiresFullDirectoryRescan = true;
+      if (conversationsWatcher) {
+        conversationsWatcher.close();
+        conversationsWatcher = null;
+      }
+    });
+    watchedConversationsDirectory = conversationsDirectory;
+    return true;
+  } catch (exception) {
+    conversationsWatcher = null;
+    watchedConversationsDirectory = '';
+    return false;
+  }
+}
 
 function resolveAntigravityDataDirectory() {
   const explicitAppDataDirectory = (process.env.ANTIGRAVITY_APP_DATA_DIR || '').trim();
@@ -464,71 +508,95 @@ export async function scanRunningBackgroundTasks() {
     };
   }
 
-  let directoryEntries;
-  try {
-    directoryEntries = readdirSync(conversationsDirectory);
-  } catch (exception) {
-    console.warn('[running-tasks] Unable to list conversations directory:', exception.message);
-    return {
-      tasks: [],
-      summariesFallback: new Map(),
-      sqliteAvailable: true,
-    };
-  }
+  const watcherActive = ensureConversationsWatcher(conversationsDirectory);
+  const needsFullScan = !hasCompletedFullInitialScan || !watcherActive || requiresFullDirectoryRescan;
 
-  const activeFileKeys = new Set();
-  const discoveredTasks = [];
   const databasesToScan = [];
 
-  for (const fileName of directoryEntries) {
-    if (!fileName.endsWith('.db')) {
-      continue;
-    }
-    const conversationId = fileName.slice(0, -'.db'.length);
-    if (!CONVERSATION_UUID_PATTERN.test(conversationId)) {
-      continue;
-    }
-
-    const databasePath = join(conversationsDirectory, fileName);
-    const currentStamp = computeDatabaseStamp(databasePath);
-    if (!currentStamp) {
-      continue;
+  if (needsFullScan) {
+    let directoryEntries;
+    try {
+      directoryEntries = readdirSync(conversationsDirectory);
+    } catch (exception) {
+      console.warn('[running-tasks] Unable to list conversations directory:', exception.message);
+      return {
+        tasks: [],
+        summariesFallback: new Map(),
+        sqliteAvailable: true,
+      };
     }
 
-    activeFileKeys.add(conversationId);
-    const cachedEntry = databaseScanCache.get(conversationId);
-    if (cachedEntry && cachedEntry.stamp === currentStamp) {
-      for (const task of cachedEntry.tasks) {
-        discoveredTasks.push(task);
+    const activeFileKeys = new Set();
+    for (const fileName of directoryEntries) {
+      if (!fileName.endsWith('.db')) {
+        continue;
       }
-      continue;
+      const conversationId = fileName.slice(0, -'.db'.length);
+      if (!CONVERSATION_UUID_PATTERN.test(conversationId)) {
+        continue;
+      }
+
+      const databasePath = join(conversationsDirectory, fileName);
+      const currentStamp = computeDatabaseStamp(databasePath);
+      if (!currentStamp) {
+        continue;
+      }
+
+      activeFileKeys.add(conversationId);
+      const cachedEntry = databaseScanCache.get(conversationId);
+      if (cachedEntry && cachedEntry.stamp === currentStamp) {
+        continue;
+      }
+      databasesToScan.push({ databasePath, conversationId, currentStamp });
     }
 
-    databasesToScan.push({ databasePath, conversationId, currentStamp });
+    for (const cachedConversationId of databaseScanCache.keys()) {
+      if (!activeFileKeys.has(cachedConversationId)) {
+        databaseScanCache.delete(cachedConversationId);
+      }
+    }
+
+    dirtyConversationIds.clear();
+    hasCompletedFullInitialScan = true;
+    requiresFullDirectoryRescan = false;
+  } else if (dirtyConversationIds.size > 0) {
+    // Only stat & re-read the exact conversation DB files reported modified by fs.watch.
+    const changedIds = Array.from(dirtyConversationIds);
+    dirtyConversationIds.clear();
+    for (const conversationId of changedIds) {
+      const databasePath = join(conversationsDirectory, `${conversationId}.db`);
+      const currentStamp = computeDatabaseStamp(databasePath);
+      if (!currentStamp) {
+        databaseScanCache.delete(conversationId);
+        continue;
+      }
+      const cachedEntry = databaseScanCache.get(conversationId);
+      if (cachedEntry && cachedEntry.stamp === currentStamp) {
+        continue;
+      }
+      databasesToScan.push({ databasePath, conversationId, currentStamp });
+    }
   }
 
-  if (DatabaseSync) {
-    for (const target of databasesToScan) {
-      const tasks = scanSingleDatabaseViaNodeSqlite(DatabaseSync, target.databasePath, target.conversationId);
-      databaseScanCache.set(target.conversationId, { stamp: target.currentStamp, tasks });
-      for (const task of tasks) {
-        discoveredTasks.push(task);
+  if (databasesToScan.length > 0) {
+    if (DatabaseSync) {
+      for (const target of databasesToScan) {
+        const tasks = scanSingleDatabaseViaNodeSqlite(DatabaseSync, target.databasePath, target.conversationId);
+        databaseScanCache.set(target.conversationId, { stamp: target.currentStamp, tasks });
       }
+    } else {
+      // Run sqlite3 CLI asynchronously with bounded concurrency so parallel ps/lsof calls never starve.
+      await runWithConcurrency(databasesToScan, SQLITE_CLI_CONCURRENCY, async (target) => {
+        const tasks = await scanSingleDatabaseViaSqliteCli(target.databasePath, target.conversationId);
+        databaseScanCache.set(target.conversationId, { stamp: target.currentStamp, tasks });
+      });
     }
-  } else {
-    // Run sqlite3 CLI asynchronously with bounded concurrency so parallel ps/lsof/RPC calls never starve.
-    await runWithConcurrency(databasesToScan, SQLITE_CLI_CONCURRENCY, async (target) => {
-      const tasks = await scanSingleDatabaseViaSqliteCli(target.databasePath, target.conversationId);
-      databaseScanCache.set(target.conversationId, { stamp: target.currentStamp, tasks });
-      for (const task of tasks) {
-        discoveredTasks.push(task);
-      }
-    });
   }
 
-  for (const cachedConversationId of databaseScanCache.keys()) {
-    if (!activeFileKeys.has(cachedConversationId)) {
-      databaseScanCache.delete(cachedConversationId);
+  const discoveredTasks = [];
+  for (const cachedEntry of databaseScanCache.values()) {
+    for (const task of cachedEntry.tasks) {
+      discoveredTasks.push(task);
     }
   }
 

@@ -7,7 +7,7 @@ import {
   resolveProjectMetadata,
 } from './project-resolver.mjs';
 
-const SNAPSHOT_CACHE_TTL_MILLISECONDS = 5000;
+const SNAPSHOT_CACHE_TTL_MILLISECONDS = 15000;
 const MINIMUM_MATCH_SCORE = 20;
 const PORT_FALLBACK_PATTERNS = [
   /--(?:server\.)?port(?:=|\s+)(\d{2,5})\b/gi,

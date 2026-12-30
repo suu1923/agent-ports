@@ -206,21 +206,28 @@ function buildBrowserUrl(hostText, portNumber) {
   return `http://${normalizedHost}:${portNumber}`;
 }
 
-async function listListeningTcpPortsViaLsof() {
+async function listListeningTcpPortsViaLsof(targetPids) {
   const portsByPid = new Map();
+  if (!targetPids || targetPids.length === 0) {
+    return portsByPid;
+  }
   let stdout = '';
   try {
+    // Scope lsof to only the AI clients' child PIDs instead of scanning every OS process.
     const result = await execFileAsync(
       'lsof',
-      ['-nP', '-iTCP', '-sTCP:LISTEN'],
+      ['-nP', '-a', '-p', targetPids.join(','), '-iTCP', '-sTCP:LISTEN'],
       { timeout: COMMAND_TIMEOUT_MILLISECONDS, maxBuffer: 4 * 1024 * 1024 }
     );
     stdout = result.stdout || '';
   } catch (exception) {
-    // lsof exits with status 1 when no sockets match or some root-owned processes are skipped.
+    // lsof exits with status 1 when none of the targeted PIDs currently hold a LISTEN socket.
     stdout = typeof exception?.stdout === 'string' ? exception.stdout : '';
-    if (!stdout) {
+    if (!stdout && exception?.code === 'ENOENT') {
       return null;
+    }
+    if (!stdout) {
+      return portsByPid;
     }
   }
 
@@ -317,8 +324,8 @@ async function listListeningTcpPortsViaSs() {
   return portsByPid;
 }
 
-async function listListeningTcpPortsByPid() {
-  const lsofResult = await listListeningTcpPortsViaLsof();
+async function listListeningTcpPortsByPid(targetPids) {
+  const lsofResult = await listListeningTcpPortsViaLsof(targetPids);
   if (lsofResult !== null) {
     return lsofResult;
   }
@@ -429,11 +436,22 @@ export async function inspectAiClientChildProcesses() {
   }
 
   if (candidateRoots.length === 0) {
+    cachedCwdByPid.clear();
     return [];
   }
 
+  const descendantsByRootPid = new Map();
+  const allCandidatePids = new Set();
+  for (const rootProcess of candidateRoots) {
+    const descendantPids = collectDescendantPids(rootProcess.pid, childrenByParentPid, clientHostByPid);
+    descendantsByRootPid.set(rootProcess.pid, descendantPids);
+    for (const pid of descendantPids) {
+      allCandidatePids.add(pid);
+    }
+  }
+
   const [portsByPid, cwdByPid] = await Promise.all([
-    listListeningTcpPortsByPid(),
+    listListeningTcpPortsByPid(Array.from(allCandidatePids)),
     listWorkingDirectoriesByPid(candidateRoots.map((processInfo) => processInfo.pid)),
   ]);
 
@@ -441,7 +459,7 @@ export async function inspectAiClientChildProcesses() {
   const inspectedProcesses = [];
 
   for (const rootProcess of candidateRoots) {
-    const descendantPids = collectDescendantPids(rootProcess.pid, childrenByParentPid, clientHostByPid);
+    const descendantPids = descendantsByRootPid.get(rootProcess.pid) || new Set([rootProcess.pid]);
     const collectedPorts = [];
     const descendantCommands = [];
 
