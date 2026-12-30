@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Services &amp; Ports</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top-bar">
+    <nav class="tab-bar" role="tablist" aria-label="Service views">
+      <button class="tab-button" role="tab" type="button" data-tab="all" aria-selected="true">
+        <span data-label-key="tabAllServices">All Services</span>
+        <span class="tab-badge" id="badge-all" hidden>0</span>
+      </button>
+      <button class="tab-button" role="tab" type="button" data-tab="ports" aria-selected="false">
+        <span data-label-key="tabListeningPorts">Open Ports</span>
+        <span class="tab-badge is-port" id="badge-ports" hidden>0</span>
+      </button>
+    </nav>
+    <div class="bar-controls">
+      <button class="icon-button" id="group-toggle-button" type="button" aria-pressed="true" title="Group by project">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+        </svg>
+      </button>
+      <button class="icon-button" id="refresh-button" type="button" title="Refresh">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+          <path d="M21 3v5h-5"/>
+        </svg>
+      </button>
+      <div class="language-switch" id="language-switch" role="group" aria-label="Language">
+        <button type="button" data-language="en" aria-pressed="true">EN</button>
+        <button type="button" data-language="zh" aria-pressed="false">中</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="status-strip" id="status-strip" aria-live="polite">
+    <div class="status-summary">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status-text" id="status-text">Scanning persistent services and ports…</span>
+    </div>
+    <span class="sync-timestamp tabular-nums" id="sync-timestamp"></span>
+  </section>
+
+  <section class="toolbar" id="toolbar">
+    <div class="search-box">
+      <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"/>
+        <path d="m21 21-4.3-4.3"/>
+      </svg>
+      <input
+        id="search-input"
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Search port, service, origin chat, or project…"
+      >
+      <button class="search-clear-button" id="search-clear-button" type="button" hidden aria-label="Clear search">&times;</button>
+    </div>
+    <div class="project-filters" id="project-filters" hidden></div>
+  </section>
+
+  <main class="service-list-container" id="service-list-container">
+    <div class="empty-state">Scanning local services and ports…</div>
+  </main>
+
+  <div class="toast-banner" id="toast-banner" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
